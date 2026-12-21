@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>作业4 · Hanzi Writer 改造版 —— 成语接龙 + 笔顺测验（W14）</title>
+<style>
+  body{font-family:"Microsoft YaHei",sans-serif;text-align:center;background:#f7f3e9;color:#333;margin:0;padding:1em}
+  h1{color:#8a5a2b;font-size:1.4em;margin:.3em}
+  .sub{color:#666;font-size:.85em;margin:.2em}
+  .layout{display:flex;gap:1.2em;justify-content:center;flex-wrap:wrap;margin-top:.6em}
+  .card{background:#fff;border:1px solid #e0d5c0;border-radius:8px;padding:.8em 1em;min-width:300px}
+  .card h2{font-size:1em;color:#8a5a2b;margin:.2em 0}
+  #box{font-size:2em;letter-spacing:.2em;margin:.3em}
+  input{padding:.5em;font-size:1em;width:15em}
+  button{padding:.45em 1em;font-size:.95em;margin:.2em;cursor:pointer;border:none;border-radius:4px;background:#8a5a2b;color:#fff}
+  button.ghost{background:#ddd;color:#333}
+  #tip{margin-top:.6em;height:1.5em;font-weight:bold}
+  #score{color:#666}
+  #face{width:90px;height:90px;display:block;margin:.4em auto}
+  #target{width:180px;height:180px;margin:.3em auto;background:#fff;border:1px solid #ddd}
+  #status{color:#2e7d32;font-size:.85em}
+  .warn{color:#c0563f}
+  .foot{color:#999;font-size:.8em;margin-top:1em}
+</style>
+</head>
+<body>
+<h1>成语接龙 · 笔顺版（Hanzi Writer 改造 · W14）</h1>
+<p class="sub">改造点：① 接对后演示首字笔顺 ② 笔顺测验分数回写游戏 ③ 表情/降级联动。库 MIT、字数据 Arphic PL，见许可证核查表.md</p>
+
+<div class="layout">
+  <!-- 模块一：成语接龙（源自 W13 subject_game.html） -->
+  <div class="card">
+    <h2>① 成语接龙</h2>
+    <div id="box">愚公移山</div>
+    <input id="ans" placeholder="首字 = 上一成语尾字" onkeydown="if(event.key==='Enter')check()">
+    <div><button onclick="check()">接龙</button><button class="ghost" onclick="resetGame()">重置</button></div>
+    <p id="tip">接一个成语试试（如「山清水秀」）</p>
+    <p id="score">接龙得分：0 ｜ 笔顺奖励：0</p>
+  </div>
+
+  <!-- 模块二：形象联动（源自 W13 L1 faces） -->
+  <div class="card">
+    <h2>③ 形象联动</h2>
+    <img id="face" src="faces/face_讲解.png" alt="表情"
+         onerror="this.style.display='none';document.getElementById('facefb').style.display='block'">
+    <span id="facefb" style="display:none;font-size:2.4em">🙂</span>
+    <p id="emotion" class="sub">讲解：接对后会自动演示首字笔顺</p>
+  </div>
+
+  <!-- 模块三：Hanzi Writer 笔顺（改造接入点） -->
+  <div class="card">
+    <h2>② 笔顺演示 / 测验</h2>
+    <div id="target"></div>
+    <div>
+      <button onclick="writer && writer.animateCharacter()">播放笔顺</button>
+      <button onclick="runQuiz()">书写测验</button>
+    </div>
+    <p id="status">等待接龙成功…</p>
+  </div>
+</div>
+
+<p class="foot">字符数据本地内联（file:// 下 fetch 本地 JSON 会被拦截），库一行未改；仅通过官方 Options/callback 接入 —— 见改造说明.md</p>
+
+<!-- 本地库（npm 安装后从 dist 复制，MIT） -->
+<script src="vendor/hanzi-writer.min.js"></script>
+<!-- 改造①：把字符数据内联为全局对象，供 charDataLoader 使用（离线可用） -->
+<script src="char_data.js"></script>
+<script>
+/* ---------- 成语接龙状态（源自 W13 subject_game.html，核心判定 w[0]===last 保留） ---------- */
+var last = "山";
+var score = 0, bonus = 0;
+var used = ["愚公移山"];
+var writer = null, curChar = null;
+
+function setEmotion(kind, msg){
+  var face = document.getElementById("face");
+  var fb = document.getElementById("facefb");
+  var map = {鼓励:"faces/face_鼓励.png", 纠错:"faces/face_纠错.png", 讲解:"faces/face_讲解.png"};
+  var emo = document.getElementById("emotion");
+  emo.innerText = msg || kind;
+  if (map[kind]) { face.src = map[kind]; face.style.display = "block"; fb.style.display = "none"; }
+  else { face.style.display = "none"; fb.style.display = "block"; }
+}
+
+function check(){
+  var w = document.getElementById("ans").value.trim();
+  var tip = document.getElementById("tip");
+  if(!w){ tip.innerText = "请输入一个成语"; setEmotion("纠错","请输入一个成语"); return; }
+  if(w.length < 4){ tip.innerText = "成语一般为 4 个字，请检查"; setEmotion("纠错","成语一般为 4 个字"); return; }
+  if(used.indexOf(w) >= 0){ tip.innerText = "这个成语已经用过啦，换一个"; tip.style.color="#c62828"; setEmotion("纠错","这个成语已经用过啦"); return; }
+  if(w[0] === last){
+    score += 10; used.push(w); last = w[w.length-1];
+    tip.innerText = "✓ 接对了！"; tip.style.color="#2e7d32";
+    document.getElementById("box").innerText = w;
+    document.getElementById("ans").value = "";
+    updateScore();
+    // 改造①：接对后自动演示【首字】笔顺（学科功能：接龙顺带教写字）
+    showStroke(w[0]);
+  } else {
+    tip.innerText = "✗ 首字应为「"+last+"」"; tip.style.color="#c62828";
+    setEmotion("纠错","首字应为「"+last+"」");
+  }
+}
+
+function updateScore(){
+  document.getElementById("score").innerText =
+    "接龙得分：" + score + " ｜ 笔顺奖励：" + bonus;
+}
+
+function resetGame(){
+  last="山"; score=0; bonus=0; used=["愚公移山"];
+  document.getElementById("box").innerText="愚公移山";
+  document.getElementById("score").innerText="接龙得分：0 ｜ 笔顺奖励：0";
+  document.getElementById("ans").value="";
+  setEmotion("讲解","讲解：接对后会自动演示首字笔顺");
+  document.getElementById("status").innerText="等待接龙成功…";
+  document.getElementById("target").innerHTML="";
+  writer=null; curChar=null;
+}
+
+/* ---------- 改造①：Hanzi Writer 接入（用官方 create + charDataLoader，库源码未改） ---------- */
+function showStroke(ch){
+  curChar = ch;
+  var status = document.getElementById("status");
+  var target = document.getElementById("target");
+  if (typeof HanziWriter === "undefined") {
+    status.className="warn"; status.innerText="库未加载：请确认 vendor/hanzi-writer.min.js 存在"; return;
+  }
+  if (!window.HANZI_DATA || !window.HANZI_DATA[ch]) {
+    // 降级：不在内联字库里的字给出明确提示，不静默失败
+    status.className="warn";
+    status.innerText="字库暂无「"+ch+"」的内联数据（可运行 make_char_data.py 扩充）";
+    setEmotion("纠错","字库暂无「"+ch+"」");
+    return;
+  }
+  target.innerHTML="";
+  writer = HanziWriter.create("target", ch, {
+    width:180, height:180, padding:5,
+    showOutline:true, strokeAnimationSpeed:1, delayBetweenStrokes:180,
+    charDataLoader: function(c, onComplete){ onComplete(window.HANZI_DATA[c]); }
+  });
+  status.className="";
+  status.innerText="已加载「"+ch+"」笔顺："+window.HANZI_DATA[ch].strokes.length+" 画";
+  setEmotion("鼓励","接得漂亮！顺带学写「"+ch+"」");
+  writer.animateCharacter();
+}
+
+/* ---------- 改造②：笔顺测验完成 → 分数回写游戏（接 onComplete 回调） ---------- */
+function runQuiz(){
+  if (!writer){ document.getElementById("status").innerText="请先接对一个成语"; return; }
+  writer.quiz({
+    onComplete: function(summary){
+      // 改造②：测验得分回写游戏的"笔顺奖励"，打通反馈闭环
+      bonus += Math.round((summary.totalMistakes===0 ? 5 : 2));
+      updateScore();
+      setEmotion(summary.totalMistakes===0 ? "鼓励" : "讲解",
+        "测验完成：错 "+summary.totalMistakes+" 画，笔顺奖励 +"+(summary.totalMistakes===0?5:2));
+    }
+  });
+}
+</script>
+</body>
+</html</tool_calls:6124c78e>
