@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+body{font-family:"Microsoft YaHei",sans-serif;background:#f4f6f8;margin:0;padding:28px;color:#1c2430}
+.card{max-width:820px;margin:auto;background:#fff;border-radius:12px;padding:28px 34px;box-shadow:0 4px 18px #0001}
+h1{font-size:20px;margin:0 0 6px}.sub{color:#667;font-size:13px;margin-bottom:20px}
+.badge{display:inline-block;background:#e8f5e9;color:#256029;border-radius:20px;padding:3px 12px;font-size:12px;margin-left:8px}
+audio{width:100%}button{font-family:inherit;font-size:14px;padding:8px 18px;margin-right:10px;border:0;border-radius:6px;background:#2b7;color:#fff;cursor:pointer}
+button.stop{background:#888}.log{margin-top:14px;font-size:13px;color:#256029}
+</style></head><body><div class="card"><h1>TTS 朗读可听可停<span class="badge">TTS 1 次成功</span></h1>
+<div class="sub">2026-12-21 实测 · qwen-audio-3.1-tts-flash · 音色 longanhuan_v3.1 · 24 kHz wav · 自编文本合成，无真人声纹</div>
+<audio id="a" controls src="TTS_自编朗读.wav"></audio>
+<div><button onclick="document.getElementById('a').play();document.getElementById('log').innerText='状态：正在朗读 ▶'">▶ 朗读</button>
+<button class="stop" onclick="document.getElementById('a').pause();document.getElementById('log').innerText='状态：已停止 ■'">■ 停止</button></div>
+<div class="log" id="log">状态：就绪（音频已生成，26 秒，可播放 / 可停止）</div>
+</div></body></html>
